@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DiameterMessage.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-domain</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.domain.protocol</a> &gt; <span class="el_source">DiameterMessage.java</span></div><h1>DiameterMessage.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.domain.protocol;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
+public final class DiameterMessage {
+
+    private final DiameterHeader header;
+    private final List&lt;Avp&gt; avps;
+
+<span class="fc" id="L13">    public DiameterMessage(DiameterHeader header, List&lt;Avp&gt; avps) {</span>
+<span class="fc" id="L14">        this.header = header;</span>
+<span class="fc" id="L15">        this.avps = List.copyOf(avps);</span>
+<span class="fc" id="L16">    }</span>
+
+    public DiameterHeader header() {
+<span class="fc" id="L19">        return header;</span>
+    }
+
+    public List&lt;Avp&gt; avps() {
+<span class="nc" id="L23">        return avps;</span>
+    }
+
+    public Optional&lt;Avp&gt; findAvp(int code) {
+<span class="fc bfc" id="L27" title="All 2 branches covered.">        return avps.stream().filter(avp -&gt; avp.code() == code).findFirst();</span>
+    }
+
+    public int bodyLength() {
+<span class="fc" id="L31">        int total = 0;</span>
+<span class="fc bfc" id="L32" title="All 2 branches covered.">        for (Avp avp : avps) {</span>
+<span class="fc" id="L33">            total += avp.encodedLength();</span>
+<span class="fc" id="L34">        }</span>
+<span class="fc" id="L35">        return total;</span>
+    }
+
+    public int totalLength() {
+<span class="fc" id="L39">        return DiameterConstants.HEADER_LENGTH + bodyLength();</span>
+    }
+
+    public byte[] encode() {
+<span class="fc" id="L43">        int totalLength = totalLength();</span>
+<span class="fc" id="L44">        byte[] message = new byte[totalLength];</span>
+<span class="fc" id="L45">        encodeHeader(message, totalLength);</span>
+<span class="fc" id="L46">        int offset = DiameterConstants.HEADER_LENGTH;</span>
+<span class="fc bfc" id="L47" title="All 2 branches covered.">        for (Avp avp : avps) {</span>
+<span class="fc" id="L48">            byte[] encoded = avp.encode();</span>
+<span class="fc" id="L49">            System.arraycopy(encoded, 0, message, offset, encoded.length);</span>
+<span class="fc" id="L50">            offset += encoded.length;</span>
+<span class="fc" id="L51">        }</span>
+<span class="fc" id="L52">        return message;</span>
+    }
+
+    private void encodeHeader(byte[] message, int totalLength) {
+<span class="fc" id="L56">        message[0] = (byte) header.version();</span>
+<span class="fc" id="L57">        message[1] = (byte) ((totalLength &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L58">        message[2] = (byte) ((totalLength &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L59">        message[3] = (byte) (totalLength &amp; 0xFF);</span>
+<span class="fc" id="L60">        message[4] = (byte) header.commandFlags();</span>
+<span class="fc" id="L61">        message[5] = (byte) ((header.commandCode() &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L62">        message[6] = (byte) ((header.commandCode() &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L63">        message[7] = (byte) (header.commandCode() &amp; 0xFF);</span>
+<span class="fc" id="L64">        message[8] = (byte) ((header.applicationId() &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="fc" id="L65">        message[9] = (byte) ((header.applicationId() &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L66">        message[10] = (byte) ((header.applicationId() &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L67">        message[11] = (byte) (header.applicationId() &amp; 0xFF);</span>
+<span class="fc" id="L68">        message[12] = (byte) ((header.hopByHopId() &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="fc" id="L69">        message[13] = (byte) ((header.hopByHopId() &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L70">        message[14] = (byte) ((header.hopByHopId() &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L71">        message[15] = (byte) (header.hopByHopId() &amp; 0xFF);</span>
+<span class="fc" id="L72">        message[16] = (byte) ((header.endToEndId() &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="fc" id="L73">        message[17] = (byte) ((header.endToEndId() &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L74">        message[18] = (byte) ((header.endToEndId() &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L75">        message[19] = (byte) (header.endToEndId() &amp; 0xFF);</span>
+<span class="fc" id="L76">    }</span>
+
+    public static Builder builder() {
+<span class="fc" id="L79">        return new Builder();</span>
+    }
+
+<span class="fc" id="L82">    public static final class Builder {</span>
+        private DiameterHeader header;
+<span class="fc" id="L84">        private final List&lt;Avp&gt; avps = new ArrayList&lt;&gt;();</span>
+
+        public Builder header(DiameterHeader header) {
+<span class="fc" id="L87">            this.header = header;</span>
+<span class="fc" id="L88">            return this;</span>
+        }
+
+        public Builder avp(Avp avp) {
+<span class="fc" id="L92">            avps.add(avp);</span>
+<span class="fc" id="L93">            return this;</span>
+        }
+
+        public Builder avps(List&lt;Avp&gt; avps) {
+<span class="fc" id="L97">            this.avps.addAll(avps);</span>
+<span class="fc" id="L98">            return this;</span>
+        }
+
+        public DiameterMessage build() {
+<span class="pc bpc" id="L102" title="1 of 2 branches missed.">            if (header == null) {</span>
+<span class="nc" id="L103">                throw new IllegalStateException(&quot;Header is required&quot;);</span>
+            }
+<span class="fc" id="L105">            return new DiameterMessage(header, Collections.unmodifiableList(avps));</span>
+        }
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

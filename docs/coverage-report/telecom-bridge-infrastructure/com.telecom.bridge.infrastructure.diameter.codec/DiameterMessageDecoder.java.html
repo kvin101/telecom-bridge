@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DiameterMessageDecoder.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.infrastructure.diameter.codec</a> &gt; <span class="el_source">DiameterMessageDecoder.java</span></div><h1>DiameterMessageDecoder.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.infrastructure.diameter.codec;
+
+import com.telecom.bridge.domain.protocol.Avp;
+import com.telecom.bridge.domain.protocol.DiameterConstants;
+import com.telecom.bridge.domain.protocol.DiameterHeader;
+import com.telecom.bridge.domain.protocol.DiameterMessage;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.List;
+
+<span class="fc" id="L12">public final class DiameterMessageDecoder {</span>
+
+    public DiameterMessage decode(byte[] payload) {
+<span class="pc bpc" id="L15" title="1 of 2 branches missed.">        if (payload.length &lt; DiameterConstants.HEADER_LENGTH) {</span>
+<span class="nc" id="L16">            throw new IllegalArgumentException(&quot;Payload too short for Diameter header&quot;);</span>
+        }
+
+<span class="fc" id="L19">        ByteBuffer buffer = ByteBuffer.wrap(payload);</span>
+<span class="fc" id="L20">        int version = buffer.get() &amp; 0xFF;</span>
+<span class="fc" id="L21">        int length = ((buffer.get() &amp; 0xFF) &lt;&lt; 16) | ((buffer.get() &amp; 0xFF) &lt;&lt; 8) | (buffer.get() &amp; 0xFF);</span>
+<span class="fc" id="L22">        int commandFlags = buffer.get() &amp; 0xFF;</span>
+<span class="fc" id="L23">        int commandCode = ((buffer.get() &amp; 0xFF) &lt;&lt; 16) | ((buffer.get() &amp; 0xFF) &lt;&lt; 8) | (buffer.get() &amp; 0xFF);</span>
+<span class="fc" id="L24">        int applicationId = buffer.getInt();</span>
+<span class="fc" id="L25">        long hopByHopId = buffer.getInt() &amp; 0xFFFFFFFFL;</span>
+<span class="fc" id="L26">        long endToEndId = buffer.getInt() &amp; 0xFFFFFFFFL;</span>
+
+<span class="fc" id="L28">        DiameterHeader header = new DiameterHeader(</span>
+                version,
+                length,
+                commandFlags,
+                commandCode,
+                applicationId,
+                hopByHopId,
+                endToEndId
+        );
+
+<span class="fc" id="L38">        List&lt;Avp&gt; avps = new ArrayList&lt;&gt;();</span>
+<span class="fc bfc" id="L39" title="All 2 branches covered.">        while (buffer.position() &lt; length) {</span>
+<span class="fc" id="L40">            avps.add(decodeAvp(buffer));</span>
+        }
+
+<span class="fc" id="L43">        return new DiameterMessage(header, avps);</span>
+    }
+
+    private Avp decodeAvp(ByteBuffer buffer) {
+<span class="fc" id="L47">        int start = buffer.position();</span>
+<span class="fc" id="L48">        int code = buffer.getInt();</span>
+<span class="fc" id="L49">        int flags = buffer.get() &amp; 0xFF;</span>
+<span class="fc" id="L50">        int avpLength = ((buffer.get() &amp; 0xFF) &lt;&lt; 16) | ((buffer.get() &amp; 0xFF) &lt;&lt; 8) | (buffer.get() &amp; 0xFF);</span>
+
+<span class="fc bfc" id="L52" title="All 2 branches covered.">        boolean vendorSpecific = (flags &amp; 0x80) != 0;</span>
+<span class="fc bfc" id="L53" title="All 2 branches covered.">        if (vendorSpecific) {</span>
+<span class="fc" id="L54">            buffer.getInt();</span>
+        }
+
+<span class="fc bfc" id="L57" title="All 2 branches covered.">        int dataLength = avpLength - (vendorSpecific ? 12 : 8);</span>
+<span class="fc" id="L58">        buffer.position(buffer.position() + dataLength);</span>
+
+<span class="fc" id="L60">        int paddedLength = Avp.padToFour(avpLength);</span>
+<span class="fc" id="L61">        byte[] raw = new byte[paddedLength];</span>
+<span class="fc" id="L62">        buffer.position(start);</span>
+<span class="fc" id="L63">        buffer.get(raw);</span>
+<span class="fc" id="L64">        return Avp.fromRawEncoded(raw);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

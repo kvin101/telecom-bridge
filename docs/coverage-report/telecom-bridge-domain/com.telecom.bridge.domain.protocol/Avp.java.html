@@ -1,0 +1,159 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>Avp.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-domain</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.domain.protocol</a> &gt; <span class="el_source">Avp.java</span></div><h1>Avp.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.domain.protocol;
+
+import java.util.Arrays;
+import java.util.Objects;
+
+public final class Avp {
+
+    private final int code;
+    private final int vendorId;
+    private final boolean vendorSpecific;
+    private final byte[] data;
+    private final byte[] rawEncoded;
+
+<span class="fc" id="L14">    private Avp(int code, int vendorId, boolean vendorSpecific, byte[] data, byte[] rawEncoded) {</span>
+<span class="fc" id="L15">        this.code = code;</span>
+<span class="fc" id="L16">        this.vendorId = vendorId;</span>
+<span class="fc" id="L17">        this.vendorSpecific = vendorSpecific;</span>
+<span class="fc" id="L18">        this.data = data;</span>
+<span class="fc" id="L19">        this.rawEncoded = rawEncoded;</span>
+<span class="fc" id="L20">    }</span>
+
+    public static Avp of(int code, byte[] data) {
+<span class="fc" id="L23">        return new Avp(code, 0, false, Objects.requireNonNull(data), null);</span>
+    }
+
+    public static Avp ofVendor(int code, int vendorId, byte[] data) {
+<span class="nc" id="L27">        return new Avp(code, vendorId, true, Objects.requireNonNull(data), null);</span>
+    }
+
+    public static Avp fromRawEncoded(byte[] rawEncoded) {
+<span class="fc" id="L31">        Objects.requireNonNull(rawEncoded);</span>
+<span class="fc" id="L32">        int code = ((rawEncoded[0] &amp; 0xFF) &lt;&lt; 24) | ((rawEncoded[1] &amp; 0xFF) &lt;&lt; 16)</span>
+                | ((rawEncoded[2] &amp; 0xFF) &lt;&lt; 8) | (rawEncoded[3] &amp; 0xFF);
+<span class="fc bfc" id="L34" title="All 2 branches covered.">        boolean vendorSpecific = (rawEncoded[4] &amp; 0x80) != 0;</span>
+<span class="fc" id="L35">        int avpLength = ((rawEncoded[5] &amp; 0xFF) &lt;&lt; 16) | ((rawEncoded[6] &amp; 0xFF) &lt;&lt; 8) | (rawEncoded[7] &amp; 0xFF);</span>
+<span class="fc" id="L36">        int vendorId = 0;</span>
+<span class="fc" id="L37">        int dataOffset = 8;</span>
+<span class="fc bfc" id="L38" title="All 2 branches covered.">        if (vendorSpecific) {</span>
+<span class="fc" id="L39">            vendorId = ((rawEncoded[8] &amp; 0xFF) &lt;&lt; 24) | ((rawEncoded[9] &amp; 0xFF) &lt;&lt; 16)</span>
+                    | ((rawEncoded[10] &amp; 0xFF) &lt;&lt; 8) | (rawEncoded[11] &amp; 0xFF);
+<span class="fc" id="L41">            dataOffset = 12;</span>
+        }
+<span class="fc" id="L43">        int dataLength = avpLength - dataOffset;</span>
+<span class="fc" id="L44">        byte[] data = new byte[dataLength];</span>
+<span class="fc" id="L45">        System.arraycopy(rawEncoded, dataOffset, data, 0, dataLength);</span>
+<span class="fc" id="L46">        byte[] exact = new byte[Avp.padToFour(avpLength)];</span>
+<span class="fc" id="L47">        System.arraycopy(rawEncoded, 0, exact, 0, exact.length);</span>
+<span class="fc" id="L48">        return new Avp(code, vendorId, vendorSpecific, data, exact);</span>
+    }
+
+    public static Avp unsigned32(int code, long value) {
+<span class="fc" id="L52">        byte[] data = new byte[4];</span>
+<span class="fc" id="L53">        data[0] = (byte) ((value &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="fc" id="L54">        data[1] = (byte) ((value &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L55">        data[2] = (byte) ((value &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L56">        data[3] = (byte) (value &amp; 0xFF);</span>
+<span class="fc" id="L57">        return of(code, data);</span>
+    }
+
+    public static Avp utf8String(int code, String value) {
+<span class="fc" id="L61">        return of(code, value.getBytes(java.nio.charset.StandardCharsets.UTF_8));</span>
+    }
+
+    public static Avp grouped(int code, Avp... children) {
+<span class="fc" id="L65">        int total = 0;</span>
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        for (Avp child : children) {</span>
+<span class="fc" id="L67">            total += child.encodedLength();</span>
+        }
+<span class="fc" id="L69">        byte[] grouped = new byte[total];</span>
+<span class="fc" id="L70">        int offset = 0;</span>
+<span class="fc bfc" id="L71" title="All 2 branches covered.">        for (Avp child : children) {</span>
+<span class="fc" id="L72">            byte[] encoded = child.encode();</span>
+<span class="fc" id="L73">            System.arraycopy(encoded, 0, grouped, offset, encoded.length);</span>
+<span class="fc" id="L74">            offset += encoded.length;</span>
+        }
+<span class="fc" id="L76">        return of(code, grouped);</span>
+    }
+
+    public int code() {
+<span class="fc" id="L80">        return code;</span>
+    }
+
+    public int vendorId() {
+<span class="nc" id="L84">        return vendorId;</span>
+    }
+
+    public boolean vendorSpecific() {
+<span class="nc" id="L88">        return vendorSpecific;</span>
+    }
+
+    public byte[] data() {
+<span class="fc" id="L92">        return data;</span>
+    }
+
+    public int encodedLength() {
+<span class="fc" id="L96">        int base = 8 + data.length;</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">        if (vendorSpecific) {</span>
+<span class="fc" id="L98">            base += 4;</span>
+        }
+<span class="fc" id="L100">        return padToFour(base);</span>
+    }
+
+    public byte[] encode() {
+<span class="fc bfc" id="L104" title="All 2 branches covered.">        if (rawEncoded != null) {</span>
+<span class="fc" id="L105">            return rawEncoded.clone();</span>
+        }
+<span class="fc" id="L107">        int length = encodedLength();</span>
+<span class="fc" id="L108">        byte[] out = new byte[length];</span>
+<span class="fc" id="L109">        out[0] = (byte) ((code &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="fc" id="L110">        out[1] = (byte) ((code &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L111">        out[2] = (byte) ((code &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L112">        out[3] = (byte) (code &amp; 0xFF);</span>
+
+<span class="pc bpc" id="L114" title="1 of 2 branches missed.">        int flags = vendorSpecific ? 0x80 : 0x00;</span>
+<span class="fc" id="L115">        out[4] = (byte) flags;</span>
+<span class="fc" id="L116">        out[5] = (byte) ((length &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="fc" id="L117">        out[6] = (byte) ((length &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="fc" id="L118">        out[7] = (byte) (length &amp; 0xFF);</span>
+
+<span class="fc" id="L120">        int offset = 8;</span>
+<span class="pc bpc" id="L121" title="1 of 2 branches missed.">        if (vendorSpecific) {</span>
+<span class="nc" id="L122">            out[offset] = (byte) ((vendorId &gt;&gt; 24) &amp; 0xFF);</span>
+<span class="nc" id="L123">            out[offset + 1] = (byte) ((vendorId &gt;&gt; 16) &amp; 0xFF);</span>
+<span class="nc" id="L124">            out[offset + 2] = (byte) ((vendorId &gt;&gt; 8) &amp; 0xFF);</span>
+<span class="nc" id="L125">            out[offset + 3] = (byte) (vendorId &amp; 0xFF);</span>
+<span class="nc" id="L126">            offset += 4;</span>
+        }
+
+<span class="fc" id="L129">        System.arraycopy(data, 0, out, offset, data.length);</span>
+<span class="fc" id="L130">        return out;</span>
+    }
+
+    public static int padToFour(int length) {
+<span class="fc" id="L134">        int remainder = length % 4;</span>
+<span class="fc bfc" id="L135" title="All 2 branches covered.">        return remainder == 0 ? length : length + (4 - remainder);</span>
+    }
+
+    @Override
+    public boolean equals(Object o) {
+<span class="nc bnc" id="L140" title="All 2 branches missed.">        if (this == o) {</span>
+<span class="nc" id="L141">            return true;</span>
+        }
+<span class="nc bnc" id="L143" title="All 2 branches missed.">        if (!(o instanceof Avp avp)) {</span>
+<span class="nc" id="L144">            return false;</span>
+        }
+<span class="nc bnc" id="L146" title="All 6 branches missed.">        return code == avp.code</span>
+                &amp;&amp; vendorId == avp.vendorId
+                &amp;&amp; vendorSpecific == avp.vendorSpecific
+<span class="nc bnc" id="L149" title="All 2 branches missed.">                &amp;&amp; Arrays.equals(data, avp.data);</span>
+    }
+
+    @Override
+    public int hashCode() {
+<span class="nc" id="L154">        int result = Objects.hash(code, vendorId, vendorSpecific);</span>
+<span class="nc" id="L155">        result = 31 * result + Arrays.hashCode(data);</span>
+<span class="nc" id="L156">        return result;</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

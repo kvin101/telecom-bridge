@@ -1,0 +1,12 @@
+management:
+  tracing:
+    enabled: false
+
+spring:
+  zipkin:
+    enabled: false
+
+diameter:
+  host: localhost
+  port: 13868
+  timeout-ms: 5000

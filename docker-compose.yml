@@ -1,0 +1,60 @@
+services:
+  simulator:
+    build:
+      context: .
+      dockerfile: telecom-bridge-simulator/Dockerfile
+    container_name: diameter-simulator
+    ports:
+      - "3868:3868"
+    environment:
+      DIAMETER_PORT: "3868"
+      DIAMETER_DELAY_MS: "75"
+    networks:
+      - telecom-bridge
+
+  gateway:
+    build:
+      context: .
+      dockerfile: telecom-bridge-application/Dockerfile
+    container_name: telecom-bridge-gateway
+    depends_on:
+      - simulator
+    ports:
+      - "8080:8080"
+    environment:
+      DIAMETER_HOST: simulator
+      DIAMETER_PORT: "3868"
+      JAVA_OPTS: "-XX:+UseZGC -Xms512m -Xmx2g"
+    networks:
+      - telecom-bridge
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: telecom-bridge-prometheus
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "9090:9090"
+    networks:
+      - telecom-bridge
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: telecom-bridge-grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_DEFAULT_THEME: dark
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - telecom-bridge
+
+networks:
+  telecom-bridge:
+    driver: bridge

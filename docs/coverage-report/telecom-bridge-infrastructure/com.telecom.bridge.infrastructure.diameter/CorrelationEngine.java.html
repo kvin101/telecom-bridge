@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>CorrelationEngine.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.infrastructure.diameter</a> &gt; <span class="el_source">CorrelationEngine.java</span></div><h1>CorrelationEngine.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.infrastructure.diameter;
+
+import com.telecom.bridge.domain.protocol.DiameterMessage;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import reactor.core.publisher.Sinks;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class CorrelationEngine {
+
+    private final ConcurrentHashMap&lt;Long, Sinks.One&lt;DiameterMessage&gt;&gt; pendingRequests;
+
+<span class="fc" id="L14">    public CorrelationEngine(MeterRegistry meterRegistry) {</span>
+<span class="fc" id="L15">        this.pendingRequests = new ConcurrentHashMap&lt;&gt;(32768, 0.75f, 64);</span>
+<span class="fc bfc" id="L16" title="All 2 branches covered.">        if (meterRegistry != null) {</span>
+<span class="fc" id="L17">            Gauge.builder(&quot;gateway.pending.size&quot;, pendingRequests, ConcurrentHashMap::size)</span>
+<span class="fc" id="L18">                    .description(&quot;Number of pending Diameter requests awaiting CCA&quot;)</span>
+<span class="fc" id="L19">                    .register(meterRegistry);</span>
+        }
+<span class="fc" id="L21">    }</span>
+
+    public Sinks.One&lt;DiameterMessage&gt; register(long hopByHopId) {
+<span class="fc" id="L24">        Sinks.One&lt;DiameterMessage&gt; sink = Sinks.one();</span>
+<span class="fc" id="L25">        pendingRequests.put(hopByHopId, sink);</span>
+<span class="fc" id="L26">        return sink;</span>
+    }
+
+    public boolean complete(long hopByHopId, DiameterMessage message) {
+<span class="fc" id="L30">        Sinks.One&lt;DiameterMessage&gt; sink = pendingRequests.remove(hopByHopId);</span>
+<span class="pc bpc" id="L31" title="1 of 2 branches missed.">        if (sink == null) {</span>
+<span class="nc" id="L32">            return false;</span>
+        }
+<span class="fc" id="L34">        sink.tryEmitValue(message);</span>
+<span class="fc" id="L35">        return true;</span>
+    }
+
+    public void failAll(Throwable error) {
+<span class="nc" id="L39">        pendingRequests.forEach((id, sink) -&gt; sink.tryEmitError(error));</span>
+<span class="nc" id="L40">        pendingRequests.clear();</span>
+<span class="nc" id="L41">    }</span>
+
+    public void remove(long hopByHopId) {
+<span class="fc" id="L44">        pendingRequests.remove(hopByHopId);</span>
+<span class="fc" id="L45">    }</span>
+
+    public int size() {
+<span class="nc" id="L48">        return pendingRequests.size();</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

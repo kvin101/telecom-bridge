@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DiameterMessageFactory.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.infrastructure.diameter</a> &gt; <span class="el_source">DiameterMessageFactory.java</span></div><h1>DiameterMessageFactory.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.infrastructure.diameter;
+
+import com.telecom.bridge.domain.model.ChargeRequest;
+import com.telecom.bridge.domain.protocol.Avp;
+import com.telecom.bridge.domain.protocol.DiameterConstants;
+import com.telecom.bridge.domain.protocol.DiameterHeader;
+import com.telecom.bridge.domain.protocol.DiameterMessage;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+public final class DiameterMessageFactory {
+
+    private final String originHost;
+    private final String originRealm;
+    private final String destinationHost;
+    private final String destinationRealm;
+    private final String productName;
+
+    public DiameterMessageFactory(
+            String originHost,
+            String originRealm,
+            String destinationHost,
+            String destinationRealm,
+            String productName
+<span class="fc" id="L28">    ) {</span>
+<span class="fc" id="L29">        this.originHost = originHost;</span>
+<span class="fc" id="L30">        this.originRealm = originRealm;</span>
+<span class="fc" id="L31">        this.destinationHost = destinationHost;</span>
+<span class="fc" id="L32">        this.destinationRealm = destinationRealm;</span>
+<span class="fc" id="L33">        this.productName = productName;</span>
+<span class="fc" id="L34">    }</span>
+
+    public DiameterMessage createCer(long hopByHopId, long endToEndId) {
+<span class="fc" id="L37">        List&lt;Avp&gt; avps = baseIdentityAvps();</span>
+<span class="fc" id="L38">        avps.add(Avp.unsigned32(DiameterConstants.AVP_VENDOR_ID, 0));</span>
+<span class="fc" id="L39">        avps.add(Avp.unsigned32(DiameterConstants.AVP_AUTH_APPLICATION_ID, DiameterConstants.APP_CREDIT_CONTROL));</span>
+<span class="fc" id="L40">        avps.add(Avp.utf8String(DiameterConstants.AVP_PRODUCT_NAME, productName));</span>
+
+<span class="fc" id="L42">        return buildRequest(DiameterConstants.CMD_CER, 0, hopByHopId, endToEndId, avps);</span>
+    }
+
+    public DiameterMessage createDwr(long hopByHopId, long endToEndId) {
+<span class="nc" id="L46">        return buildRequest(DiameterConstants.CMD_DWR, 0, hopByHopId, endToEndId, baseIdentityAvps());</span>
+    }
+
+    public DiameterMessage createDwa(long hopByHopId, long endToEndId) {
+<span class="nc" id="L50">        List&lt;Avp&gt; avps = baseIdentityAvps();</span>
+<span class="nc" id="L51">        avps.add(Avp.unsigned32(DiameterConstants.AVP_RESULT_CODE, DiameterConstants.RESULT_SUCCESS));</span>
+<span class="nc" id="L52">        return buildAnswer(DiameterConstants.CMD_DWA, 0, hopByHopId, endToEndId, avps);</span>
+    }
+
+    public DiameterMessage createCcr(ChargeRequest request, long hopByHopId, long endToEndId, int requestNumber) {
+<span class="fc" id="L56">        String sessionId = originHost + &quot;;&quot; + UUID.randomUUID();</span>
+
+<span class="fc" id="L58">        List&lt;Avp&gt; avps = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L59">        avps.add(Avp.utf8String(DiameterConstants.AVP_SESSION_ID, sessionId));</span>
+<span class="fc" id="L60">        avps.addAll(baseIdentityAvps());</span>
+<span class="fc" id="L61">        avps.add(Avp.utf8String(DiameterConstants.AVP_DESTINATION_REALM, destinationRealm));</span>
+<span class="fc" id="L62">        avps.add(Avp.utf8String(DiameterConstants.AVP_DESTINATION_HOST, destinationHost));</span>
+<span class="fc" id="L63">        avps.add(Avp.unsigned32(DiameterConstants.AVP_AUTH_APPLICATION_ID, DiameterConstants.APP_CREDIT_CONTROL));</span>
+<span class="fc" id="L64">        avps.add(Avp.utf8String(DiameterConstants.AVP_SERVICE_CONTEXT_ID, request.serviceContextId()));</span>
+<span class="fc" id="L65">        avps.add(Avp.unsigned32(DiameterConstants.AVP_CC_REQUEST_TYPE, DiameterConstants.CC_REQUEST_TYPE_INITIAL));</span>
+<span class="fc" id="L66">        avps.add(Avp.unsigned32(DiameterConstants.AVP_CC_REQUEST_NUMBER, requestNumber));</span>
+
+<span class="fc" id="L68">        Avp subscriptionId = Avp.grouped(</span>
+                DiameterConstants.AVP_SUBSCRIPTION_ID,
+<span class="fc" id="L70">                Avp.unsigned32(DiameterConstants.AVP_SUBSCRIPTION_ID_TYPE, DiameterConstants.SUBSCRIPTION_ID_TYPE_MSISDN),</span>
+<span class="fc" id="L71">                Avp.utf8String(DiameterConstants.AVP_SUBSCRIPTION_ID_DATA, request.msisdn())</span>
+        );
+<span class="fc" id="L73">        avps.add(subscriptionId);</span>
+
+<span class="fc" id="L75">        Avp requestedServiceUnit = Avp.grouped(</span>
+                DiameterConstants.AVP_REQUESTED_SERVICE_UNIT,
+<span class="fc" id="L77">                Avp.unsigned32(DiameterConstants.AVP_CC_TIME, request.requestedUnits())</span>
+        );
+<span class="fc" id="L79">        avps.add(requestedServiceUnit);</span>
+
+<span class="fc" id="L81">        return buildRequest(</span>
+                DiameterConstants.CMD_CCR,
+                DiameterConstants.APP_CREDIT_CONTROL,
+                hopByHopId,
+                endToEndId,
+                avps
+        );
+    }
+
+    public DiameterMessage createCca(long hopByHopId, long endToEndId, String sessionId) {
+<span class="fc" id="L91">        List&lt;Avp&gt; avps = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L92">        avps.add(Avp.utf8String(DiameterConstants.AVP_SESSION_ID, sessionId));</span>
+<span class="fc" id="L93">        avps.addAll(baseIdentityAvps());</span>
+<span class="fc" id="L94">        avps.add(Avp.unsigned32(DiameterConstants.AVP_RESULT_CODE, DiameterConstants.RESULT_SUCCESS));</span>
+<span class="fc" id="L95">        avps.add(Avp.unsigned32(DiameterConstants.AVP_CC_REQUEST_TYPE, DiameterConstants.CC_REQUEST_TYPE_INITIAL));</span>
+<span class="fc" id="L96">        avps.add(Avp.unsigned32(DiameterConstants.AVP_CC_REQUEST_NUMBER, 0));</span>
+
+<span class="fc" id="L98">        return buildAnswer(</span>
+                DiameterConstants.CMD_CCA,
+                DiameterConstants.APP_CREDIT_CONTROL,
+                hopByHopId,
+                endToEndId,
+                avps
+        );
+    }
+
+    private List&lt;Avp&gt; baseIdentityAvps() {
+<span class="fc" id="L108">        List&lt;Avp&gt; avps = new ArrayList&lt;&gt;();</span>
+<span class="fc" id="L109">        avps.add(Avp.utf8String(DiameterConstants.AVP_ORIGIN_HOST, originHost));</span>
+<span class="fc" id="L110">        avps.add(Avp.utf8String(DiameterConstants.AVP_ORIGIN_REALM, originRealm));</span>
+<span class="fc" id="L111">        return avps;</span>
+    }
+
+    private DiameterMessage buildRequest(int commandCode, int applicationId, long hopByHopId, long endToEndId, List&lt;Avp&gt; avps) {
+<span class="fc" id="L115">        DiameterMessage message = DiameterMessage.builder()</span>
+<span class="fc" id="L116">                .header(new DiameterHeader(</span>
+                        DiameterConstants.VERSION,
+                        0,
+                        DiameterConstants.FLAG_REQUEST | DiameterConstants.FLAG_PROXYABLE,
+                        commandCode,
+                        applicationId,
+                        hopByHopId,
+                        endToEndId
+                ))
+<span class="fc" id="L125">                .avps(avps)</span>
+<span class="fc" id="L126">                .build();</span>
+
+<span class="fc" id="L128">        DiameterHeader header = DiameterHeader.of(</span>
+                commandCode,
+                DiameterConstants.FLAG_REQUEST | DiameterConstants.FLAG_PROXYABLE,
+                applicationId,
+                hopByHopId,
+                endToEndId,
+<span class="fc" id="L134">                message.totalLength()</span>
+        );
+
+<span class="fc" id="L137">        return new DiameterMessage(header, avps);</span>
+    }
+
+    private DiameterMessage buildAnswer(int commandCode, int applicationId, long hopByHopId, long endToEndId, List&lt;Avp&gt; avps) {
+<span class="fc" id="L141">        DiameterMessage message = DiameterMessage.builder()</span>
+<span class="fc" id="L142">                .header(new DiameterHeader(</span>
+                        DiameterConstants.VERSION,
+                        0,
+                        0,
+                        commandCode,
+                        applicationId,
+                        hopByHopId,
+                        endToEndId
+                ))
+<span class="fc" id="L151">                .avps(avps)</span>
+<span class="fc" id="L152">                .build();</span>
+
+<span class="fc" id="L154">        DiameterHeader header = DiameterHeader.of(</span>
+                commandCode,
+                0,
+                applicationId,
+                hopByHopId,
+                endToEndId,
+<span class="fc" id="L160">                message.totalLength()</span>
+        );
+
+<span class="fc" id="L163">        return new DiameterMessage(header, avps);</span>
+    }
+
+    public static int readUnsigned32(Avp avp) {
+<span class="fc" id="L167">        byte[] data = avp.data();</span>
+<span class="pc bpc" id="L168" title="1 of 2 branches missed.">        if (data.length &lt; 4) {</span>
+<span class="nc" id="L169">            throw new IllegalArgumentException(&quot;AVP data too short for Unsigned32&quot;);</span>
+        }
+<span class="fc" id="L171">        return ((data[0] &amp; 0xFF) &lt;&lt; 24) | ((data[1] &amp; 0xFF) &lt;&lt; 16) | ((data[2] &amp; 0xFF) &lt;&lt; 8) | (data[3] &amp; 0xFF);</span>
+    }
+
+    public static String readUtf8(Avp avp) {
+<span class="fc" id="L175">        return new String(avp.data(), StandardCharsets.UTF_8);</span>
+    }
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

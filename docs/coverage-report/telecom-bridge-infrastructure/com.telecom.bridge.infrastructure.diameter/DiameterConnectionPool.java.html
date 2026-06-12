@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DiameterConnectionPool.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.infrastructure.diameter</a> &gt; <span class="el_source">DiameterConnectionPool.java</span></div><h1>DiameterConnectionPool.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.infrastructure.diameter;
+
+import com.telecom.bridge.domain.model.ChargeRequest;
+import com.telecom.bridge.domain.protocol.DiameterMessage;
+import com.telecom.bridge.domain.usecase.DiameterUnavailableException;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.nio.NioEventLoopGroup;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Mono;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class DiameterConnectionPool {
+<span class="fc" id="L20">    private static final Logger log = LoggerFactory.getLogger(DiameterConnectionPool.class);</span>
+
+    private final List&lt;DiameterConnection&gt; connections;
+<span class="fc" id="L23">    private final AtomicInteger roundRobinIndex = new AtomicInteger(0);</span>
+    private final EventLoopGroup eventLoopGroup;
+
+    DiameterConnectionPool(
+            List&lt;DiameterConnection&gt; connections,
+            EventLoopGroup eventLoopGroup,
+            MeterRegistry meterRegistry
+<span class="fc" id="L30">    ) {</span>
+<span class="fc" id="L31">        this.connections = connections;</span>
+<span class="fc" id="L32">        this.eventLoopGroup = eventLoopGroup;</span>
+<span class="fc" id="L33">        registerMetrics(meterRegistry);</span>
+<span class="fc" id="L34">    }</span>
+
+    public DiameterConnectionPool(
+            int poolSize,
+            String host,
+            int port,
+            DiameterMessageFactory messageFactory,
+            CorrelationEngine correlationEngine,
+            HopByHopIdGenerator idGenerator,
+            Duration timeout,
+            MeterRegistry meterRegistry
+<span class="fc" id="L45">    ) {</span>
+<span class="fc" id="L46">        this.eventLoopGroup = new NioEventLoopGroup(poolSize);</span>
+<span class="fc" id="L47">        this.connections = new ArrayList&lt;&gt;(poolSize);</span>
+
+<span class="fc bfc" id="L49" title="All 2 branches covered.">        for (int i = 0; i &lt; poolSize; i++) {</span>
+<span class="fc" id="L50">            connections.add(new DiameterConnection(</span>
+                    host,
+                    port,
+                    messageFactory,
+                    correlationEngine,
+                    idGenerator,
+                    timeout,
+                    eventLoopGroup,
+                    this::onConnectionDisconnect
+            ));
+        }
+
+<span class="fc" id="L62">        registerMetrics(meterRegistry);</span>
+<span class="fc" id="L63">    }</span>
+
+    private void registerMetrics(MeterRegistry meterRegistry) {
+<span class="fc bfc" id="L66" title="All 2 branches covered.">        if (meterRegistry == null) {</span>
+<span class="fc" id="L67">            return;</span>
+        }
+<span class="fc" id="L69">        Gauge.builder(&quot;gateway.diameter.pool.size&quot;, connections, List::size).register(meterRegistry);</span>
+<span class="fc" id="L70">        Gauge.builder(&quot;gateway.diameter.pool.active&quot;, this, DiameterConnectionPool::getActiveCount).register(meterRegistry);</span>
+<span class="fc" id="L71">    }</span>
+
+    public void startAll() {
+<span class="fc bfc" id="L74" title="All 2 branches covered.">        for (DiameterConnection conn : connections) {</span>
+<span class="fc" id="L75">            conn.connect(1);</span>
+<span class="fc" id="L76">        }</span>
+<span class="fc" id="L77">    }</span>
+
+    private void onConnectionDisconnect(DiameterConnection conn) {
+<span class="fc" id="L80">        log.warn(&quot;Diameter connection dropped, scheduling reconnect...&quot;);</span>
+<span class="fc" id="L81">        eventLoopGroup.submit(() -&gt; conn.connect(1));</span>
+<span class="fc" id="L82">    }</span>
+
+    public Mono&lt;DiameterMessage&gt; sendChargeRequest(ChargeRequest request) {
+<span class="fc" id="L85">        DiameterConnection conn = acquireConnection();</span>
+<span class="fc bfc" id="L86" title="All 2 branches covered.">        if (conn == null) {</span>
+<span class="fc" id="L87">            return Mono.error(new DiameterUnavailableException(&quot;No active Diameter connections in pool&quot;));</span>
+        }
+<span class="fc" id="L89">        return conn.sendChargeRequest(request);</span>
+    }
+
+    private DiameterConnection acquireConnection() {
+<span class="fc" id="L93">        int start = roundRobinIndex.getAndUpdate(i -&gt; (i + 1) % connections.size());</span>
+<span class="fc bfc" id="L94" title="All 2 branches covered.">        for (int i = 0; i &lt; connections.size(); i++) {</span>
+<span class="fc" id="L95">            int idx = (start + i) % connections.size();</span>
+<span class="fc" id="L96">            DiameterConnection conn = connections.get(idx);</span>
+<span class="fc bfc" id="L97" title="All 2 branches covered.">            if (conn.isConnected()) {</span>
+<span class="fc" id="L98">                return conn;</span>
+            }
+        }
+<span class="fc" id="L101">        return null;</span>
+    }
+
+    public boolean hasActiveConnection() {
+<span class="pc bpc" id="L105" title="1 of 2 branches missed.">        return getActiveCount() &gt; 0;</span>
+    }
+
+    private int getActiveCount() {
+<span class="fc" id="L109">        int count = 0;</span>
+<span class="fc bfc" id="L110" title="All 2 branches covered.">        for (DiameterConnection conn : connections) {</span>
+<span class="fc bfc" id="L111" title="All 2 branches covered.">            if (conn.isConnected()) {</span>
+<span class="fc" id="L112">                count++;</span>
+            }
+<span class="fc" id="L114">        }</span>
+<span class="fc" id="L115">        return count;</span>
+    }
+
+    public void close() {
+<span class="fc bfc" id="L119" title="All 2 branches covered.">        for (DiameterConnection conn : connections) {</span>
+<span class="fc" id="L120">            conn.close();</span>
+<span class="fc" id="L121">        }</span>
+<span class="fc" id="L122">        eventLoopGroup.shutdownGracefully();</span>
+<span class="fc" id="L123">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

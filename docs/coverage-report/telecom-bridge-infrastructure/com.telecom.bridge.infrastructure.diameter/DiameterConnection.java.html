@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Strict//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd"><html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta http-equiv="Content-Type" content="text/html;charset=UTF-8"/><link rel="stylesheet" href="../../jacoco-resources/report.css" type="text/css"/><link rel="shortcut icon" href="../../jacoco-resources/report.gif" type="image/gif"/><title>DiameterConnection.java</title><link rel="stylesheet" href="../../jacoco-resources/prettify.css" type="text/css"/><script type="text/javascript" src="../../jacoco-resources/prettify.js"></script></head><body onload="window['PR_TAB_WIDTH']=4;prettyPrint()"><div class="breadcrumb" id="breadcrumb"><span class="info"><a href="../../jacoco-sessions.html" class="el_session">Sessions</a></span><a href="../../index.html" class="el_report">Telecom Bridge Application</a> &gt; <a href="../index.html" class="el_bundle">telecom-bridge-infrastructure</a> &gt; <a href="index.source.html" class="el_package">com.telecom.bridge.infrastructure.diameter</a> &gt; <span class="el_source">DiameterConnection.java</span></div><h1>DiameterConnection.java</h1><pre class="source lang-java linenums">package com.telecom.bridge.infrastructure.diameter;
+
+import com.telecom.bridge.domain.model.ChargeRequest;
+import com.telecom.bridge.domain.protocol.DiameterMessage;
+import com.telecom.bridge.domain.usecase.DiameterTimeoutException;
+import com.telecom.bridge.domain.usecase.DiameterUnavailableException;
+import com.telecom.bridge.infrastructure.diameter.codec.DiameterFrameDecoder;
+import com.telecom.bridge.infrastructure.diameter.codec.DiameterMessageEncoder;
+import com.telecom.bridge.infrastructure.diameter.codec.DiameterMessageToByteEncoder;
+import io.netty.bootstrap.Bootstrap;
+import io.netty.buffer.PooledByteBufAllocator;
+import io.netty.channel.Channel;
+import io.netty.channel.ChannelFuture;
+import io.netty.channel.ChannelInitializer;
+import io.netty.channel.ChannelOption;
+import io.netty.channel.EventLoopGroup;
+import io.netty.channel.socket.SocketChannel;
+import io.netty.channel.socket.nio.NioSocketChannel;
+import io.netty.handler.timeout.IdleStateHandler;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
+
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+
+public class DiameterConnection {
+
+<span class="fc" id="L33">    private static final Logger log = LoggerFactory.getLogger(DiameterConnection.class);</span>
+
+    private final String host;
+    private final int port;
+    private final DiameterMessageFactory messageFactory;
+    private final CorrelationEngine correlationEngine;
+    private final HopByHopIdGenerator idGenerator;
+<span class="fc" id="L40">    private final DiameterMessageEncoder encoder = new DiameterMessageEncoder();</span>
+    private final Duration timeout;
+    private final EventLoopGroup eventLoopGroup;
+    private final Consumer&lt;DiameterConnection&gt; onDisconnect;
+
+<span class="fc" id="L45">    private final AtomicReference&lt;ConnectionState&gt; connectionState = new AtomicReference&lt;&gt;(ConnectionState.DISCONNECTED);</span>
+<span class="fc" id="L46">    private final AtomicReference&lt;Channel&gt; channelRef = new AtomicReference&lt;&gt;();</span>
+<span class="fc" id="L47">    private final AtomicInteger ccRequestNumber = new AtomicInteger(0);</span>
+
+    public DiameterConnection(
+            String host,
+            int port,
+            DiameterMessageFactory messageFactory,
+            CorrelationEngine correlationEngine,
+            HopByHopIdGenerator idGenerator,
+            Duration timeout,
+            EventLoopGroup eventLoopGroup,
+            Consumer&lt;DiameterConnection&gt; onDisconnect
+<span class="fc" id="L58">    ) {</span>
+<span class="fc" id="L59">        this.host = host;</span>
+<span class="fc" id="L60">        this.port = port;</span>
+<span class="fc" id="L61">        this.messageFactory = messageFactory;</span>
+<span class="fc" id="L62">        this.correlationEngine = correlationEngine;</span>
+<span class="fc" id="L63">        this.idGenerator = idGenerator;</span>
+<span class="fc" id="L64">        this.timeout = timeout;</span>
+<span class="fc" id="L65">        this.eventLoopGroup = eventLoopGroup;</span>
+<span class="fc" id="L66">        this.onDisconnect = onDisconnect;</span>
+<span class="fc" id="L67">    }</span>
+
+    public void connect(int attempt) {
+<span class="pc bpc" id="L70" title="1 of 2 branches missed.">        if (connectionState.get() == ConnectionState.ESTABLISHED) {</span>
+<span class="nc" id="L71">            return;</span>
+        }
+
+<span class="fc" id="L74">        Bootstrap bootstrap = new Bootstrap()</span>
+<span class="fc" id="L75">                .group(eventLoopGroup)</span>
+<span class="fc" id="L76">                .channel(NioSocketChannel.class)</span>
+<span class="fc" id="L77">                .option(ChannelOption.TCP_NODELAY, true)</span>
+<span class="fc" id="L78">                .option(ChannelOption.ALLOCATOR, PooledByteBufAllocator.DEFAULT)</span>
+<span class="fc" id="L79">                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000)</span>
+<span class="fc" id="L80">                .handler(new ChannelInitializer&lt;SocketChannel&gt;() {</span>
+                    @Override
+                    protected void initChannel(SocketChannel ch) {
+<span class="fc" id="L83">                        DiameterClientHandler clientHandler = new DiameterClientHandler(</span>
+                                messageFactory,
+                                correlationEngine,
+                                idGenerator,
+                                state -&gt; {
+<span class="fc" id="L88">                                    connectionState.set(state);</span>
+<span class="fc bfc" id="L89" title="All 2 branches covered.">                                    if (state == ConnectionState.DISCONNECTED) {</span>
+<span class="fc" id="L90">                                        onDisconnect.accept(DiameterConnection.this);</span>
+                                    }
+<span class="fc" id="L92">                                }</span>
+                        );
+<span class="fc" id="L94">                        ch.pipeline()</span>
+<span class="fc" id="L95">                                .addLast(new IdleStateHandler(0, 30, 0, TimeUnit.SECONDS))</span>
+<span class="fc" id="L96">                                .addLast(new DiameterFrameDecoder())</span>
+<span class="fc" id="L97">                                .addLast(new DiameterMessageToByteEncoder())</span>
+<span class="fc" id="L98">                                .addLast(clientHandler);</span>
+<span class="fc" id="L99">                    }</span>
+                });
+
+<span class="fc" id="L102">        ChannelFuture future = bootstrap.connect(host, port);</span>
+<span class="fc" id="L103">        future.addListener(f -&gt; {</span>
+<span class="fc bfc" id="L104" title="All 2 branches covered.">            if (f.isSuccess()) {</span>
+<span class="fc" id="L105">                channelRef.set(((ChannelFuture) f).channel());</span>
+<span class="fc" id="L106">                log.info(&quot;Connected to Diameter peer {}:{}&quot;, host, port);</span>
+            } else {
+<span class="fc" id="L108">                connectionState.set(ConnectionState.DISCONNECTED);</span>
+<span class="fc" id="L109">                long delay = Math.min(30_000L, (long) Math.pow(2, attempt) * 1000L);</span>
+<span class="fc" id="L110">                log.warn(&quot;Failed to connect to Diameter peer, retrying in {}ms&quot;, delay, f.cause());</span>
+<span class="pc" id="L111">                eventLoopGroup.schedule(() -&gt; connect(attempt + 1), delay, TimeUnit.MILLISECONDS);</span>
+            }
+<span class="fc" id="L113">        });</span>
+<span class="fc" id="L114">    }</span>
+
+    public Mono&lt;DiameterMessage&gt; sendChargeRequest(ChargeRequest request) {
+<span class="fc" id="L117">        Channel channel = channelRef.get();</span>
+<span class="pc bpc" id="L118" title="3 of 6 branches missed.">        if (channel == null || !channel.isActive() || connectionState.get() != ConnectionState.ESTABLISHED) {</span>
+<span class="nc" id="L119">            return Mono.error(new DiameterUnavailableException(&quot;Diameter channel is inactive&quot;));</span>
+        }
+
+<span class="fc" id="L122">        long hopByHopId = idGenerator.nextHopByHopId();</span>
+<span class="fc" id="L123">        long endToEndId = idGenerator.nextEndToEndId();</span>
+<span class="fc" id="L124">        int requestNumber = ccRequestNumber.getAndIncrement();</span>
+
+<span class="fc" id="L126">        DiameterMessage ccr = messageFactory.createCcr(request, hopByHopId, endToEndId, requestNumber);</span>
+<span class="fc" id="L127">        Sinks.One&lt;DiameterMessage&gt; sink = correlationEngine.register(hopByHopId);</span>
+
+<span class="fc" id="L129">        channel.writeAndFlush(encoder.encode(ccr));</span>
+
+<span class="fc" id="L131">        return sink.asMono()</span>
+<span class="fc" id="L132">                .timeout(timeout)</span>
+<span class="fc" id="L133">                .doFinally(signal -&gt; correlationEngine.remove(hopByHopId))</span>
+<span class="pc bnc" id="L134" title="All 2 branches missed.">                .onErrorMap(ex -&gt; ex instanceof java.util.concurrent.TimeoutException</span>
+<span class="nc" id="L135">                        ? new DiameterTimeoutException(&quot;Diameter CCA not received within &quot; + timeout.toMillis() + &quot;ms&quot;)</span>
+<span class="nc" id="L136">                        : ex);</span>
+    }
+
+    public boolean isConnected() {
+<span class="pc bpc" id="L140" title="1 of 2 branches missed.">        return connectionState.get() == ConnectionState.ESTABLISHED;</span>
+    }
+
+    public void close() {
+<span class="nc" id="L144">        Channel channel = channelRef.get();</span>
+<span class="nc bnc" id="L145" title="All 2 branches missed.">        if (channel != null) {</span>
+<span class="nc" id="L146">            channel.close();</span>
+        }
+<span class="nc" id="L148">    }</span>
+}
+</pre><div class="footer"><span class="right">Created with <a href="http://www.jacoco.org/jacoco">JaCoCo</a> 0.8.12.202403310830</span></div></body></html>

@@ -1,0 +1,41 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: telecom-bridge
+  reactor:
+    context-propagation: auto
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+  zipkin:
+    tracing:
+      endpoint: http://localhost:9411/api/v2/spans
+
+diameter:
+  host: ${DIAMETER_HOST:localhost}
+  port: ${DIAMETER_PORT:3868}
+  origin-host: gateway.local
+  origin-realm: local
+  destination-host: simulator.local
+  destination-realm: local
+  product-name: TelecomBridgeGateway
+  timeout-ms: 150
+  pool-size: 0
+
+logging:
+  file:
+    name: logs/telecom-bridge.log
